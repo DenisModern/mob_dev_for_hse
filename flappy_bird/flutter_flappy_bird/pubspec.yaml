@@ -57,6 +57,7 @@ flutter:
     - assets/images/images/bird.png
     - assets/images/images/pipe_up.jpg
     - assets/images/images/pipe_down.jpg
+    - assets/images/images/background.png
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
