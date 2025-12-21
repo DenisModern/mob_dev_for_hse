@@ -42,15 +42,28 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
     }
   }
 
-  void _restartGame() {
-    score = 0;
-    isGameOver = false;
-    children.whereType<Pipe>().forEach((p) => p.removeFromParent());
-    children.whereType<GameOverMessage>().forEach((m) => m.removeFromParent());
-    bird.position = Vector2(size.x / 3, size.y / 2);
-    bird.velocity = Vector2.zero();
-    resumeEngine();
+void _restartGame() {
+  score = 0;
+  isGameOver = false;
+
+  // Удаляем ВСЕ компоненты, связанные с окончанием игры
+  final gameOverComponents = children.whereType<GameOverMessage>().toList();
+  for (final comp in gameOverComponents) {
+    comp.removeFromParent();
   }
+
+  // Удаляем все трубы
+  final pipes = children.whereType<Pipe>().toList();
+  for (final pipe in pipes) {
+    pipe.removeFromParent();
+  }
+
+  // Сбрасываем птицу
+  bird.position = Vector2(size.x / 3, size.y / 2);
+  bird.velocity = Vector2.zero();
+
+  resumeEngine();
+}
 
   void gameOver() {
     if (isGameOver) return;
@@ -204,7 +217,7 @@ class GameOverMessage extends Component with HasGameRef<FlappyBirdGame> {
 
   @override
   Future<void> onLoad() async {
-    await super.onLoad(); // ✅
+    await super.onLoad();
     _textPainter = TextPainter(
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
@@ -213,6 +226,12 @@ class GameOverMessage extends Component with HasGameRef<FlappyBirdGame> {
 
   @override
   void render(Canvas canvas) {
+    // 🔒 Не рисуем, если игра уже не в состоянии "game over"
+    if (!gameRef.isGameOver) {
+      removeFromParent(); // удаляем себя, если уже не нужен
+      return;
+    }
+
     final textSpan = TextSpan(
       text: 'GAME OVER\nTap to Restart',
       style: const TextStyle(
