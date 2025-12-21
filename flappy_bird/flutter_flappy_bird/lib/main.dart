@@ -20,13 +20,27 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
   static const double pipeSpeed = 200.0;
 
   late Bird bird;
+  late Sprite birdSprite;
+  late Sprite pipeTopSprite;
+  late Sprite pipeBottomSprite;
+
   int score = 0;
   bool isGameOver = false;
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    bird = Bird();
+
+    // Загружаем спрайты
+    final birdImage = await images.load('images/bird.png');
+    final pipeTopImage = await images.load('images/pipe_up.jpg');
+    final pipeBottomImage = await images.load('images/pipe_down.jpg');
+
+    birdSprite = Sprite(birdImage);
+    pipeTopSprite = Sprite(pipeTopImage);
+    pipeBottomSprite = Sprite(pipeBottomImage);
+
+    bird = Bird(birdSprite);
     await add(bird..position = Vector2(size.x / 3, size.y / 2));
     await add(Ground(size: Vector2(size.x, 50))..position = Vector2(0, size.y - 50));
     await add(ScoreDisplay());
@@ -45,7 +59,6 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
   void _restartGame() {
     score = 0;
     isGameOver = false;
-    // Удаляем только GameOverMessage (трубы удалятся при обновлении)
     for (final msg in children.whereType<GameOverMessage>().toList()) {
       msg.removeFromParent();
     }
@@ -60,17 +73,14 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
   }
 }
 
-class Bird extends CircleComponent with CollisionCallbacks, HasGameRef<FlappyBirdGame> {
+// ПТИЦА — теперь SpriteComponent
+class Bird extends SpriteComponent with CollisionCallbacks, HasGameRef<FlappyBirdGame> {
   Vector2 velocity = Vector2.zero();
 
-  Bird() : super(radius: 20);
-
-  @override
-  Future<void> onLoad() async {
-    await super.onLoad();
-    paint = Paint()..color = Colors.yellow;
-    add(CircleHitbox());
-  }
+  Bird(Sprite sprite) : super(
+          sprite: sprite,
+          size: Vector2(40, 40), // подстрой под своё изображение
+        );
 
   void jump() {
     if (!gameRef.isGameOver) {
@@ -79,14 +89,21 @@ class Bird extends CircleComponent with CollisionCallbacks, HasGameRef<FlappyBir
   }
 
   @override
+  Future<void> onLoad() async {
+    await super.onLoad();
+    // Хитбокс — круг по центру птицы
+    add(CircleHitbox(radius: width / 2));
+  }
+
+  @override
   void update(double dt) {
     if (gameRef.isGameOver) return;
-    super.update(dt);
     velocity.y += FlappyBirdGame.gravity * dt;
     position += velocity * dt;
     if (position.y < 0 || position.y > gameRef.size.y) {
       gameRef.gameOver();
     }
+    super.update(dt);
   }
 
   @override
@@ -95,6 +112,7 @@ class Bird extends CircleComponent with CollisionCallbacks, HasGameRef<FlappyBir
   }
 }
 
+// ЗЕМЛЯ остаётся без изменений (можно оставить цветной)
 class Ground extends RectangleComponent with HasGameRef<FlappyBirdGame> {
   Ground({required Vector2 size}) : super(size: size);
 
@@ -106,24 +124,31 @@ class Ground extends RectangleComponent with HasGameRef<FlappyBirdGame> {
   }
 }
 
-class Pipe extends RectangleComponent with HasGameRef<FlappyBirdGame> {
+// ТРУБА — теперь SpriteComponent
+class Pipe extends SpriteComponent with HasGameRef<FlappyBirdGame> {
   final bool isTop;
   bool _scored = false;
 
-  Pipe({required this.isTop, required double height, required double xPos})
-      : super(size: Vector2(60, height), position: Vector2(xPos, 0));
+  Pipe({
+    required Sprite sprite,
+    required this.isTop,
+    required double height,
+    required double xPos,
+  }) : super(
+          sprite: sprite,
+          size: Vector2(60, height),
+          position: Vector2(xPos, 0),
+        );
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    paint = Paint()..color = Colors.green;
     add(RectangleHitbox());
   }
 
   @override
   void update(double dt) {
     if (gameRef.isGameOver) return;
-    super.update(dt);
     position.x -= FlappyBirdGame.pipeSpeed * dt;
     if (!_scored && !isTop && position.x + width < gameRef.bird.position.x) {
       _scored = true;
@@ -132,6 +157,7 @@ class Pipe extends RectangleComponent with HasGameRef<FlappyBirdGame> {
     if (position.x + width < 0) {
       removeFromParent();
     }
+    super.update(dt);
   }
 }
 
@@ -153,15 +179,19 @@ class PipeSpawner extends TimerComponent with HasGameRef<FlappyBirdGame> {
   void onTick() {
     final screenHeight = gameRef.size.y;
     final center = screenHeight / 2 + (Random().nextDouble() * 200 - 100);
+
     gameRef.add(
       Pipe(
+        sprite: gameRef.pipeTopSprite,
         isTop: true,
         height: center - FlappyBirdGame.pipeGap / 2,
         xPos: gameRef.size.x,
       )..position.y = 0,
     );
+
     gameRef.add(
       Pipe(
+        sprite: gameRef.pipeBottomSprite,
         isTop: false,
         height: screenHeight - (center + FlappyBirdGame.pipeGap / 2),
         xPos: gameRef.size.x,
@@ -170,6 +200,7 @@ class PipeSpawner extends TimerComponent with HasGameRef<FlappyBirdGame> {
   }
 }
 
+// ОСТАЛЬНЫЕ КОМПОНЕНТЫ БЕЗ ИЗМЕНЕНИЙ
 class ScoreDisplay extends Component with HasGameRef<FlappyBirdGame> {
   late final TextPainter _textPainter;
 
