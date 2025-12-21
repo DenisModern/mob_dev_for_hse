@@ -1,122 +1,231 @@
+import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
+import 'package:flame/components.dart';
+import 'package:flame/collisions.dart';
+import 'package:flame/events.dart';
+import 'dart:math';
 
 void main() {
-  runApp(const MyApp());
+  runApp(
+    MaterialApp(
+      home: GameWidget(game: FlappyBirdGame()),
+    ),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks {
+  static const double gravity = 800.0;
+  static const double jumpStrength = -300.0;
+  static const double pipeGap = 200.0;
+  static const double pipeSpeed = 200.0;
 
-  // This widget is the root of your application.
+  late Bird bird;
+  int score = 0;
+  bool isGameOver = false;
+
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+  Future<void> onLoad() async {
+    await super.onLoad(); // ← для полноты (не обязательно, но безопасно)
+    bird = Bird();
+    await add(bird..position = Vector2(size.x / 3, size.y / 2));
+    await add(Ground(size: Vector2(size.x, 50))..position = Vector2(0, size.y - 50));
+    await add(ScoreDisplay());
+    await add(PipeSpawner());
+  }
+
+  @override
+  void onTapDown(TapDownEvent event) {
+    if (!isGameOver) {
+      bird.jump();
+    } else {
+      _restartGame();
+    }
+  }
+
+  void _restartGame() {
+    score = 0;
+    isGameOver = false;
+    children.whereType<Pipe>().forEach((p) => p.removeFromParent());
+    children.whereType<GameOverMessage>().forEach((m) => m.removeFromParent());
+    bird.position = Vector2(size.x / 3, size.y / 2);
+    bird.velocity = Vector2.zero();
+    resumeEngine();
+  }
+
+  void gameOver() {
+    if (isGameOver) return;
+    isGameOver = true;
+    add(GameOverMessage());
+    pauseEngine();
+  }
+}
+
+class Bird extends CircleComponent with CollisionCallbacks, HasGameRef<FlappyBirdGame> {
+  Vector2 velocity = Vector2.zero();
+
+  Bird() : super(radius: 20);
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad(); // ✅ ОБЯЗАТЕЛЬНО
+    paint = Paint()..color = Colors.yellow;
+    add(CircleHitbox());
+  }
+
+  void jump() {
+    velocity.y = FlappyBirdGame.jumpStrength;
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    velocity.y += FlappyBirdGame.gravity * dt;
+    position += velocity * dt;
+    if (position.y < 0 || position.y > gameRef.size.y) {
+      gameRef.gameOver();
+    }
+  }
+
+  @override
+  void onCollisionStart(Set<Vector2> points, PositionComponent other) {
+    super.onCollisionStart(points, other);
+    gameRef.gameOver();
+  }
+}
+
+class Ground extends RectangleComponent with HasGameRef<FlappyBirdGame> {
+  Ground({required Vector2 size}) : super(size: size);
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad(); // ✅
+    paint = Paint()..color = Colors.brown;
+    add(RectangleHitbox());
+  }
+}
+
+class Pipe extends RectangleComponent with HasGameRef<FlappyBirdGame> {
+  final bool isTop;
+  bool _scored = false;
+
+  Pipe({
+    required this.isTop,
+    required double height,
+    required double xPos,
+  }) : super(
+          size: Vector2(60, height),
+          position: Vector2(xPos, 0),
+        );
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad(); // ✅
+    paint = Paint()..color = Colors.green;
+    add(RectangleHitbox());
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    position.x -= FlappyBirdGame.pipeSpeed * dt;
+    if (!_scored && !isTop && position.x + width < gameRef.bird.position.x) {
+      _scored = true;
+      gameRef.score++;
+    }
+    if (position.x + width < 0) {
+      removeFromParent();
+    }
+  }
+}
+
+class PipeSpawner extends TimerComponent with HasGameRef<FlappyBirdGame> {
+  PipeSpawner() : super(period: 2.0, repeat: true);
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad(); // ✅ (даже для TimerComponent)
+  }
+
+  @override
+  void onTick() {
+    final double screenHeight = gameRef.size.y;
+    final random = Random();
+    final double offset = (random.nextDouble() * 200) - 100;
+    final double center = screenHeight / 2 + offset;
+    gameRef.add(
+      Pipe(
+        isTop: true,
+        height: center - (FlappyBirdGame.pipeGap / 2),
+        xPos: gameRef.size.x,
+      )..position.y = 0,
+    );
+    gameRef.add(
+      Pipe(
+        isTop: false,
+        height: screenHeight - (center + FlappyBirdGame.pipeGap / 2),
+        xPos: gameRef.size.x,
+      )..position.y = center + (FlappyBirdGame.pipeGap / 2),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class ScoreDisplay extends Component with HasGameRef<FlappyBirdGame> {
+  late final TextPainter _textPainter;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  Future<void> onLoad() async {
+    await super.onLoad(); // ✅
+    _textPainter = TextPainter(
+      text: null,
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    );
   }
 
   @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+  void render(Canvas canvas) {
+    final textSpan = TextSpan(
+      text: 'Score: ${gameRef.score}',
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 32,
+        fontFamily: 'Arial',
       ),
     );
+    _textPainter.text = textSpan;
+    _textPainter.layout();
+    final x = (gameRef.size.x - _textPainter.width) / 2;
+    _textPainter.paint(canvas, Offset(x, 30));
+  }
+}
+
+class GameOverMessage extends Component with HasGameRef<FlappyBirdGame> {
+  late final TextPainter _textPainter;
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad(); // ✅
+    _textPainter = TextPainter(
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    );
+  }
+
+  @override
+  void render(Canvas canvas) {
+    final textSpan = TextSpan(
+      text: 'GAME OVER\nTap to Restart',
+      style: const TextStyle(
+        color: Colors.red,
+        fontSize: 40,
+        fontWeight: FontWeight.bold,
+        fontFamily: 'Arial',
+      ),
+    );
+    _textPainter.text = textSpan;
+    _textPainter.layout(maxWidth: gameRef.size.x - 40);
+    final x = (gameRef.size.x - _textPainter.width) / 2;
+    final y = gameRef.size.y / 2 - _textPainter.height / 2;
+    _textPainter.paint(canvas, Offset(x, y));
   }
 }
