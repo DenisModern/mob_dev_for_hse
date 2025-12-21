@@ -25,7 +25,7 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
 
   @override
   Future<void> onLoad() async {
-    await super.onLoad(); // ← для полноты (не обязательно, но безопасно)
+    await super.onLoad();
     bird = Bird();
     await add(bird..position = Vector2(size.x / 3, size.y / 2));
     await add(Ground(size: Vector2(size.x, 50))..position = Vector2(0, size.y - 50));
@@ -42,34 +42,21 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
     }
   }
 
-void _restartGame() {
-  score = 0;
-  isGameOver = false;
-
-  // Удаляем ВСЕ компоненты, связанные с окончанием игры
-  final gameOverComponents = children.whereType<GameOverMessage>().toList();
-  for (final comp in gameOverComponents) {
-    comp.removeFromParent();
+  void _restartGame() {
+    score = 0;
+    isGameOver = false;
+    // Удаляем только GameOverMessage (трубы удалятся при обновлении)
+    for (final msg in children.whereType<GameOverMessage>().toList()) {
+      msg.removeFromParent();
+    }
+    bird.position = Vector2(size.x / 3, size.y / 2);
+    bird.velocity = Vector2.zero();
   }
-
-  // Удаляем все трубы
-  final pipes = children.whereType<Pipe>().toList();
-  for (final pipe in pipes) {
-    pipe.removeFromParent();
-  }
-
-  // Сбрасываем птицу
-  bird.position = Vector2(size.x / 3, size.y / 2);
-  bird.velocity = Vector2.zero();
-
-  resumeEngine();
-}
 
   void gameOver() {
     if (isGameOver) return;
     isGameOver = true;
-    add(GameOverMessage());
-    pauseEngine();
+    add(GameOverMessage()..priority = 100);
   }
 }
 
@@ -80,17 +67,20 @@ class Bird extends CircleComponent with CollisionCallbacks, HasGameRef<FlappyBir
 
   @override
   Future<void> onLoad() async {
-    await super.onLoad(); // ✅ ОБЯЗАТЕЛЬНО
+    await super.onLoad();
     paint = Paint()..color = Colors.yellow;
     add(CircleHitbox());
   }
 
   void jump() {
-    velocity.y = FlappyBirdGame.jumpStrength;
+    if (!gameRef.isGameOver) {
+      velocity.y = FlappyBirdGame.jumpStrength;
+    }
   }
 
   @override
   void update(double dt) {
+    if (gameRef.isGameOver) return;
     super.update(dt);
     velocity.y += FlappyBirdGame.gravity * dt;
     position += velocity * dt;
@@ -101,7 +91,6 @@ class Bird extends CircleComponent with CollisionCallbacks, HasGameRef<FlappyBir
 
   @override
   void onCollisionStart(Set<Vector2> points, PositionComponent other) {
-    super.onCollisionStart(points, other);
     gameRef.gameOver();
   }
 }
@@ -111,7 +100,7 @@ class Ground extends RectangleComponent with HasGameRef<FlappyBirdGame> {
 
   @override
   Future<void> onLoad() async {
-    await super.onLoad(); // ✅
+    await super.onLoad();
     paint = Paint()..color = Colors.brown;
     add(RectangleHitbox());
   }
@@ -121,24 +110,19 @@ class Pipe extends RectangleComponent with HasGameRef<FlappyBirdGame> {
   final bool isTop;
   bool _scored = false;
 
-  Pipe({
-    required this.isTop,
-    required double height,
-    required double xPos,
-  }) : super(
-          size: Vector2(60, height),
-          position: Vector2(xPos, 0),
-        );
+  Pipe({required this.isTop, required double height, required double xPos})
+      : super(size: Vector2(60, height), position: Vector2(xPos, 0));
 
   @override
   Future<void> onLoad() async {
-    await super.onLoad(); // ✅
+    await super.onLoad();
     paint = Paint()..color = Colors.green;
     add(RectangleHitbox());
   }
 
   @override
   void update(double dt) {
+    if (gameRef.isGameOver) return;
     super.update(dt);
     position.x -= FlappyBirdGame.pipeSpeed * dt;
     if (!_scored && !isTop && position.x + width < gameRef.bird.position.x) {
@@ -156,19 +140,23 @@ class PipeSpawner extends TimerComponent with HasGameRef<FlappyBirdGame> {
 
   @override
   Future<void> onLoad() async {
-    await super.onLoad(); // ✅ (даже для TimerComponent)
+    await super.onLoad();
+  }
+
+  @override
+  void update(double dt) {
+    if (gameRef.isGameOver) return;
+    super.update(dt);
   }
 
   @override
   void onTick() {
-    final double screenHeight = gameRef.size.y;
-    final random = Random();
-    final double offset = (random.nextDouble() * 200) - 100;
-    final double center = screenHeight / 2 + offset;
+    final screenHeight = gameRef.size.y;
+    final center = screenHeight / 2 + (Random().nextDouble() * 200 - 100);
     gameRef.add(
       Pipe(
         isTop: true,
-        height: center - (FlappyBirdGame.pipeGap / 2),
+        height: center - FlappyBirdGame.pipeGap / 2,
         xPos: gameRef.size.x,
       )..position.y = 0,
     );
@@ -177,7 +165,7 @@ class PipeSpawner extends TimerComponent with HasGameRef<FlappyBirdGame> {
         isTop: false,
         height: screenHeight - (center + FlappyBirdGame.pipeGap / 2),
         xPos: gameRef.size.x,
-      )..position.y = center + (FlappyBirdGame.pipeGap / 2),
+      )..position.y = center + FlappyBirdGame.pipeGap / 2,
     );
   }
 }
@@ -187,37 +175,26 @@ class ScoreDisplay extends Component with HasGameRef<FlappyBirdGame> {
 
   @override
   Future<void> onLoad() async {
-    await super.onLoad(); // ✅
-    _textPainter = TextPainter(
-      text: null,
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-    );
+    await super.onLoad();
+    _textPainter = TextPainter(textDirection: TextDirection.ltr);
   }
 
   @override
   void render(Canvas canvas) {
-    final textSpan = TextSpan(
+    _textPainter.text = TextSpan(
       text: 'Score: ${gameRef.score}',
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 32,
-        fontFamily: 'Arial',
-      ),
+      style: const TextStyle(color: Colors.white, fontSize: 32),
     );
-    _textPainter.text = textSpan;
     _textPainter.layout();
     final x = (gameRef.size.x - _textPainter.width) / 2;
     _textPainter.paint(canvas, Offset(x, 30));
   }
 }
 
-class GameOverMessage extends Component with HasGameRef<FlappyBirdGame> {
+class GameOverMessage extends PositionComponent with HasGameRef<FlappyBirdGame> {
   late final TextPainter _textPainter;
 
-  @override
-  Future<void> onLoad() async {
-    await super.onLoad();
+  GameOverMessage() {
     _textPainter = TextPainter(
       textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
@@ -225,26 +202,23 @@ class GameOverMessage extends Component with HasGameRef<FlappyBirdGame> {
   }
 
   @override
-  void render(Canvas canvas) {
-    // 🔒 Не рисуем, если игра уже не в состоянии "game over"
-    if (!gameRef.isGameOver) {
-      removeFromParent(); // удаляем себя, если уже не нужен
-      return;
-    }
+  Future<void> onLoad() async {
+    await super.onLoad();
+  }
 
-    final textSpan = TextSpan(
+  @override
+  void render(Canvas canvas) {
+    _textPainter.text = const TextSpan(
       text: 'GAME OVER\nTap to Restart',
-      style: const TextStyle(
+      style: TextStyle(
         color: Colors.red,
         fontSize: 40,
         fontWeight: FontWeight.bold,
-        fontFamily: 'Arial',
       ),
     );
-    _textPainter.text = textSpan;
     _textPainter.layout(maxWidth: gameRef.size.x - 40);
     final x = (gameRef.size.x - _textPainter.width) / 2;
-    final y = gameRef.size.y / 2 - _textPainter.height / 2;
+    final y = (gameRef.size.y - _textPainter.height) / 2;
     _textPainter.paint(canvas, Offset(x, y));
   }
 }
