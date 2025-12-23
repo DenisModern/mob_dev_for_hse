@@ -18,7 +18,7 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
   static const double jumpStrength = -300.0;
   static const double pipeSpeed = 200.0;
 
-  final List<String> words = ['FLUTTER', 'DART', 'FLAME', 'MOBILE', 'GAME', 'CODE'];
+  final List<String> words = ['СОП', 'ВКР', 'КУРСЫ ПО ВЫБОРУ', 'СКУЧНЫЕ ПРЕДМЕТЫ', 'ЗАДОЛЖЕННОСТИ', 'ПЛАТА ЗА ОБЩЕЖИТИЕ', 'ЛЕКТОРЫ-СКУФЫ', 'ИНФЛЯЦИЯ', 'ОЧНОЕ ПОСЕЩЕНИЕ'];
 
   late Bird bird;
   int score = 0;
@@ -76,7 +76,7 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
 // ПТИЦА С ОБВОДКОЙ
 class Bird extends SpriteComponent with CollisionCallbacks, HasGameRef<FlappyBirdGame> {
   Vector2 velocity = Vector2.zero();
-  Bird(Sprite sprite) : super(sprite: sprite, size: Vector2(40, 40));
+  Bird(Sprite sprite) : super(sprite: sprite, size: Vector2(80, 80));
 
   void jump() => velocity.y = FlappyBirdGame.jumpStrength;
 
@@ -91,7 +91,6 @@ class Bird extends SpriteComponent with CollisionCallbacks, HasGameRef<FlappyBir
     final shadowPaint = Paint()
       ..color = Colors.black.withOpacity(0.6)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-    canvas.drawCircle(Offset(size.x / 2, size.y / 2), size.x / 2, shadowPaint);
     super.render(canvas);
   }
 
@@ -118,7 +117,7 @@ class Ground extends SpriteComponent with HasGameRef<FlappyBirdGame> {
   Future<void> onLoad() async {
     await super.onLoad();
     // Растягиваем картинку по ширине экрана, высоту ставим фиксированную (например, 60)
-    size = Vector2(gameRef.size.x, 60);
+    size = Vector2(gameRef.size.x, 200);
     add(RectangleHitbox());
   }
 }
@@ -176,7 +175,7 @@ class WordSpawner extends TimerComponent with HasGameRef<FlappyBirdGame> {
 
 class GameOverMessage extends TextComponent with HasGameRef<FlappyBirdGame> {
   GameOverMessage() : super(
-    text: 'ИГРА ВСЕ!\nТАПНИТЕ ДЛЯ ПОВТОРА',
+    text: 'ВЫ ОСТАЛИСЬ НА ВТОРОЙ ГОД!\nТАПНИТЕ, ЧТОБЫ ПЕРЕПОСТУПИТЬ',
     textRenderer: TextPaint(style: const TextStyle(color: Colors.red, fontSize: 34, fontWeight: FontWeight.bold)),
   );
   @override
@@ -199,7 +198,7 @@ class ScoreDisplay extends PositionComponent with HasGameRef<FlappyBirdGame> {
   late final TextComponent _text;
   @override
   Future<void> onLoad() async {
-    _text = TextComponent(text: 'Кредиты: 0', textRenderer: TextPaint(
+    _text = TextComponent(text: 'Кредиты:', textRenderer: TextPaint(
       style: const TextStyle(fontSize: 32, color: Colors.white, fontWeight: FontWeight.bold,
       shadows: [Shadow(blurRadius: 4, color: Colors.black)])
     ));
@@ -207,7 +206,7 @@ class ScoreDisplay extends PositionComponent with HasGameRef<FlappyBirdGame> {
   }
   @override
   void update(double dt) {
-    _text.text = 'Score: ${gameRef.score}';
+    _text.text = 'Кредиты: ${gameRef.score}';
     _text.position = Vector2((gameRef.size.x - _text.width) / 2, 30);
   }
 }
