@@ -320,7 +320,7 @@ class StarButton extends SpriteComponent with TapCallbacks, HasGameRef<FlappyBir
     gameRef.selectedStars = rating;
 
     // Перезапускаем игру
-    Future.delayed(const Duration(milliseconds: 300), () {
+    Future.delayed(const Duration(milliseconds: 1000), () {
       gameRef._restartGame();
     });
   }
