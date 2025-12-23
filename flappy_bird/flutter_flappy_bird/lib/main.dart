@@ -18,50 +18,60 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
   static const double jumpStrength = -300.0;
   static const double pipeSpeed = 200.0;
 
-  final List<String> words = ['СОП', 'ВКР', 'КУРСЫ ПО ВЫБОРУ', 'СКУЧНЫЕ ПРЕДМЕТЫ', 'ЗАДОЛЖЕННОСТИ', 'ПЛАТА ЗА ОБЩЕЖИТИЕ', 'ЛЕКТОРЫ-СКУФЫ', 'ИНФЛЯЦИЯ', 'ОЧНОЕ ПОСЕЩЕНИЕ'];
+  final List<String> words = [
+    'СОП', 'ВКР', 'КУРСЫ ПО ВЫБОРУ', 'СКУЧНЫЕ ПРЕДМЕТЫ', 'ЗАДОЛЖЕННОСТИ',
+    'ПЛАТА ЗА ОБЩЕЖИТИЕ', 'ЛЕКТОРЫ-СКУФЫ', 'ИНФЛЯЦИЯ', 'ОЧНОЕ ПОСЕЩЕНИЕ'
+  ];
 
   late Bird bird;
   int score = 0;
   bool isGameOver = false;
+  int? selectedStars; // ← добавлено для хранения рейтинга
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
 
-    // Загрузка спрайтов
-    final birdImage = await images.load('images/bird.png');
-    final backgroundImage = await images.load('images/background.png');
-    final groundImage = await images.load('images/bed.jpg'); // Убедитесь, что файл есть в assets
+    await images.loadAll([
+      'images/bird.png',
+      'images/background.png',
+      'images/bed.jpg',
+      'images/star.png',
+      'images/empty_star.png',
+    ]);
+
+    final birdImage = images.fromCache('images/bird.png');
+    final backgroundImage = images.fromCache('images/background.png');
+    final groundImage = images.fromCache('images/bed.jpg');
 
     bird = Bird(Sprite(birdImage));
 
-    // Добавляем фон
     await add(BackgroundComponent(Sprite(backgroundImage)));
-    
-    // Добавляем птицу
     await add(bird..position = Vector2(size.x / 3, size.y / 2));
-    
-    // Добавляем землю как картинку
     await add(Ground(Sprite(groundImage))..position = Vector2(0, size.y - 60));
-    
     await add(ScoreDisplay());
     await add(WordSpawner());
   }
 
   @override
   void onTapDown(TapDownEvent event) {
+    // Прыгаем ТОЛЬКО во время игры
     if (!isGameOver) {
       bird.jump();
-    } else {
-      _restartGame();
     }
+    // В режиме gameOver — НЕ перезапускаем здесь! Это делают звёзды.
   }
 
   void _restartGame() {
     score = 0;
     isGameOver = false;
+
+    // Удаляем всё, что связано с концом игры
     children.whereType<WordObstacle>().forEach((w) => w.removeFromParent());
     children.whereType<GameOverMessage>().forEach((m) => m.removeFromParent());
+    children.whereType<StarRatingComponent>().forEach((s) => s.removeFromParent());
+
+    // Сбрасываем птицу
     bird.position = Vector2(size.x / 3, size.y / 2);
     bird.velocity = Vector2.zero();
   }
@@ -69,11 +79,16 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
   void gameOver() {
     if (isGameOver) return;
     isGameOver = true;
+
+    final filled = Sprite(images.fromCache('images/star.png'));
+    final empty = Sprite(images.fromCache('images/empty_star.png'));
+
     add(GameOverMessage()..priority = 100);
+    add(StarRatingComponent(filled, empty));
   }
 }
 
-// ПТИЦА С ОБВОДКОЙ
+// ПТИЦА
 class Bird extends SpriteComponent with CollisionCallbacks, HasGameRef<FlappyBirdGame> {
   Vector2 velocity = Vector2.zero();
   Bird(Sprite sprite) : super(sprite: sprite, size: Vector2(80, 80));
@@ -109,20 +124,19 @@ class Bird extends SpriteComponent with CollisionCallbacks, HasGameRef<FlappyBir
   }
 }
 
-// ЗЕМЛЯ (ТЕПЕРЬ КАРТИНКА)
+// ЗЕМЛЯ
 class Ground extends SpriteComponent with HasGameRef<FlappyBirdGame> {
   Ground(Sprite sprite) : super(sprite: sprite);
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    // Растягиваем картинку по ширине экрана, высоту ставим фиксированную (например, 60)
     size = Vector2(gameRef.size.x, 200);
     add(RectangleHitbox());
   }
 }
 
-// НАДПИСЬ С ОБВОДКОЙ
+// ПРЕПЯТСТВИЯ-НАДПИСИ
 class WordObstacle extends TextComponent with HasGameRef<FlappyBirdGame> {
   bool _scored = false;
   WordObstacle(String text, Vector2 position) : super(
@@ -134,8 +148,8 @@ class WordObstacle extends TextComponent with HasGameRef<FlappyBirdGame> {
   @override
   void render(Canvas canvas) {
     final strokePaint = TextPaint(
-      style: TextStyle(fontSize: 48, fontWeight: FontWeight.bold, 
-      foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = Colors.black),
+      style: TextStyle(fontSize: 48, fontWeight: FontWeight.bold,
+        foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = Colors.black),
     );
     strokePaint.render(canvas, text, Vector2.zero());
     super.render(canvas);
@@ -160,6 +174,7 @@ class WordObstacle extends TextComponent with HasGameRef<FlappyBirdGame> {
   }
 }
 
+// СПАВНЕР СЛОВ
 class WordSpawner extends TimerComponent with HasGameRef<FlappyBirdGame> {
   WordSpawner() : super(period: 1.5, repeat: true);
   final _random = Random();
@@ -173,16 +188,17 @@ class WordSpawner extends TimerComponent with HasGameRef<FlappyBirdGame> {
   }
 }
 
+// СООБЩЕНИЕ ОБ ИГРЕ
 class GameOverMessage extends TextComponent with HasGameRef<FlappyBirdGame> {
   GameOverMessage() : super(
-    text: 'ВЫ ОСТАЛИСЬ НА ВТОРОЙ ГОД!\nТАПНИТЕ, ЧТОБЫ ПЕРЕПОСТУПИТЬ',
+    text: 'ВЫ ОСТАЛИСЬ НА ВТОРОЙ ГОД!\nОЦЕНИТЕ РЕАЛИСТИЧНОСТЬ ИГРЫ:',
     textRenderer: TextPaint(style: const TextStyle(color: Colors.red, fontSize: 34, fontWeight: FontWeight.bold)),
   );
   @override
   void render(Canvas canvas) {
     final strokePaint = TextPaint(
       style: TextStyle(fontSize: 34, fontWeight: FontWeight.bold,
-      foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = 6..color = Colors.black),
+        foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = 6..color = Colors.black),
     );
     strokePaint.render(canvas, text, Vector2.zero());
     super.render(canvas);
@@ -194,14 +210,22 @@ class GameOverMessage extends TextComponent with HasGameRef<FlappyBirdGame> {
   }
 }
 
+// СЧЁТЧИК
 class ScoreDisplay extends PositionComponent with HasGameRef<FlappyBirdGame> {
   late final TextComponent _text;
   @override
   Future<void> onLoad() async {
-    _text = TextComponent(text: 'Кредиты:', textRenderer: TextPaint(
-      style: const TextStyle(fontSize: 32, color: Colors.white, fontWeight: FontWeight.bold,
-      shadows: [Shadow(blurRadius: 4, color: Colors.black)])
-    ));
+    _text = TextComponent(
+      text: 'Кредиты:',
+      textRenderer: TextPaint(
+        style: const TextStyle(
+          fontSize: 32,
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          shadows: [Shadow(blurRadius: 4, color: Colors.black)]
+        )
+      )
+    );
     add(_text);
   }
   @override
@@ -211,11 +235,93 @@ class ScoreDisplay extends PositionComponent with HasGameRef<FlappyBirdGame> {
   }
 }
 
+// ФОН
 class BackgroundComponent extends SpriteComponent with HasGameRef<FlappyBirdGame> {
   BackgroundComponent(Sprite sprite) : super(sprite: sprite);
   @override
   Future<void> onLoad() async {
     size = gameRef.size;
     priority = -100;
+  }
+}
+
+// КОМПОНЕНТ РЕЙТИНГА (РОДИТЕЛЬ)
+class StarRatingComponent extends PositionComponent with HasGameRef<FlappyBirdGame> {
+  final Sprite filledStar;
+  final Sprite emptyStar;
+  final List<StarButton> stars = [];
+
+  StarRatingComponent(this.filledStar, this.emptyStar) : super(priority: 200);
+
+  @override
+  Future<void> onLoad() async {
+    final spacing = 20.0;
+    final totalWidth = 5 * 80 + 4 * spacing;
+    final startX = (gameRef.size.x - totalWidth) / 2;
+    final y = (gameRef.size.y / 2) + 120;
+
+    for (int i = 0; i < 5; i++) {
+      final starButton = StarButton(
+        i + 1,
+        filledStar,
+        emptyStar,
+        Vector2(startX + i * (80 + spacing), y),
+        gameRef,
+      );
+      stars.add(starButton);
+      await add(starButton);
+    }
+
+    // Изначально все пустые
+    for (final star in stars) {
+      star.setEmpty();
+    }
+  }
+}
+
+// ОДНА ЗВЕЗДА — КЛИКАБЕЛЬНАЯ
+class StarButton extends SpriteComponent with TapCallbacks, HasGameRef<FlappyBirdGame> {
+  final int rating;
+  final Sprite filled;
+  final Sprite empty;
+  final FlappyBirdGame gameRef;
+
+  StarButton(this.rating, this.filled, this.empty, Vector2 position, this.gameRef)
+      : super(position: position, size: Vector2(80, 80)) {
+    sprite = empty;
+  }
+
+  void setFilled() => sprite = filled;
+  void setEmpty() => sprite = empty;
+
+  @override
+  Future<void> onLoad() async {
+    await super.onLoad();
+    add(RectangleHitbox());
+  }
+
+  @override
+  void onTapDown(TapDownEvent event) {
+    if (!gameRef.isGameOver) return;
+
+    final parentRating = parent as StarRatingComponent?;
+    if (parentRating == null) return;
+
+    // Заполняем звёзды до выбранной
+    for (int i = 0; i < parentRating.stars.length; i++) {
+      if (i < rating) {
+        parentRating.stars[i].setFilled();
+      } else {
+        parentRating.stars[i].setEmpty();
+      }
+    }
+
+    // Сохраняем (опционально)
+    gameRef.selectedStars = rating;
+
+    // Перезапускаем игру
+    Future.delayed(const Duration(milliseconds: 300), () {
+      gameRef._restartGame();
+    });
   }
 }
