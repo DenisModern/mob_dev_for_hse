@@ -5,12 +5,34 @@ import 'package:flame/collisions.dart';
 import 'package:flame/events.dart';
 import 'dart:math';
 
+// ====== МЕТРИКИ: ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ======
+DateTime? _appStartTime;
+int _crashCount = 0;
+
 void main() {
+  // Фиксируем момент запуска приложения
+  _appStartTime = DateTime.now();
+
+  // Перехват необработанных исключений (для оценки crash rate)
+  FlutterError.onError = (details) {
+    _crashCount++;
+    print('🔥 CRASH DETECTED! Total crashes: $_crashCount');
+    print(details.exceptionAsString());
+  };
+
   runApp(
     MaterialApp(
       home: GameWidget(game: FlappyBirdGame()),
     ),
   );
+
+  // Через 2 секунды после запуска выводим время запуска (примерная оценка)
+  Future.delayed(const Duration(seconds: 2), () {
+    if (_appStartTime != null) {
+      final startMs = DateTime.now().difference(_appStartTime!).inMilliseconds;
+      print('📊 APP START TIME: ${startMs} ms');
+    }
+  });
 }
 
 class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks {
@@ -20,16 +42,19 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
 
   final List<String> words = [
     'СОП', 'ВКР', 'КУРСЫ ПО ВЫБОРУ', 'СКУЧНЫЕ ПРЕДМЕТЫ', 'ЗАДОЛЖЕННОСТИ',
-    'ПЛАТА ЗА ОБЩЕЖИТИЕ', 'ЛЕКТОРЫ-СКУФЫ', 'ИНФЛЯЦИЯ', 'ОЧНОЕ ПОСЕЩЕНИЕ'
+    'ПЛАТА ЗА ОБЩЕЖИТИЕ', 'ЛЕКТОРЫ-СКУФЫ', 'ИНФЛЯЦИЯ', 'ОЧНОЕ ПОСЕЩЕНИЕ',
+    'ОРВИ', 'ИИ-ПУЗЫРЬ', 'НАЛОГИ'
   ];
 
   late Bird bird;
   int score = 0;
   bool isGameOver = false;
-  int? selectedStars; // ← добавлено для хранения рейтинга
+  int? selectedStars;
+  DateTime? _sessionStart;
 
   @override
   Future<void> onLoad() async {
+    _sessionStart = DateTime.now(); // Начало игровой сессии
     await super.onLoad();
 
     await images.loadAll([
@@ -55,25 +80,32 @@ class FlappyBirdGame extends FlameGame with HasCollisionDetection, TapCallbacks 
 
   @override
   void onTapDown(TapDownEvent event) {
-    // Прыгаем ТОЛЬКО во время игры
     if (!isGameOver) {
       bird.jump();
     }
-    // В режиме gameOver — НЕ перезапускаем здесь! Это делают звёзды.
   }
 
   void _restartGame() {
+    // Логируем длительность сессии при перезапуске (после оценки)
+    _logSessionEnd();
+
     score = 0;
     isGameOver = false;
 
-    // Удаляем всё, что связано с концом игры
     children.whereType<WordObstacle>().forEach((w) => w.removeFromParent());
     children.whereType<GameOverMessage>().forEach((m) => m.removeFromParent());
     children.whereType<StarRatingComponent>().forEach((s) => s.removeFromParent());
 
-    // Сбрасываем птицу
     bird.position = Vector2(size.x / 3, size.y / 2);
     bird.velocity = Vector2.zero();
+  }
+
+  void _logSessionEnd() {
+    if (_sessionStart != null) {
+      final seconds = DateTime.now().difference(_sessionStart!).inSeconds;
+      print('📊 SESSION DURATION: $seconds seconds');
+      _sessionStart = null;
+    }
   }
 
   void gameOver() {
@@ -272,7 +304,6 @@ class StarRatingComponent extends PositionComponent with HasGameRef<FlappyBirdGa
       await add(starButton);
     }
 
-    // Изначально все пустые
     for (final star in stars) {
       star.setEmpty();
     }
@@ -307,7 +338,6 @@ class StarButton extends SpriteComponent with TapCallbacks, HasGameRef<FlappyBir
     final parentRating = parent as StarRatingComponent?;
     if (parentRating == null) return;
 
-    // Заполняем звёзды до выбранной
     for (int i = 0; i < parentRating.stars.length; i++) {
       if (i < rating) {
         parentRating.stars[i].setFilled();
@@ -316,10 +346,8 @@ class StarButton extends SpriteComponent with TapCallbacks, HasGameRef<FlappyBir
       }
     }
 
-    // Сохраняем (опционально)
     gameRef.selectedStars = rating;
 
-    // Перезапускаем игру
     Future.delayed(const Duration(milliseconds: 1000), () {
       gameRef._restartGame();
     });
